@@ -1,3 +1,5 @@
+import os
+import shutil
 from dataclasses import dataclass, field
 
 
@@ -52,3 +54,34 @@ SUPPORTED_VIDEO_FORMATS: set[str] = {
 }
 
 TEMP_DIR_PREFIX: str = "noiseout_"
+
+
+def get_ffmpeg_path() -> str:
+    """Find ffmpeg binary: system PATH first, then imageio-ffmpeg fallback."""
+    path = shutil.which("ffmpeg")
+    if path:
+        return path
+    try:
+        import imageio_ffmpeg
+
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except ImportError:
+        pass
+    return "ffmpeg"
+
+
+def get_ffprobe_path() -> str:
+    """Find ffprobe binary: system PATH first, then derive from ffmpeg path."""
+    path = shutil.which("ffprobe")
+    if path:
+        return path
+    # imageio-ffmpeg ships ffmpeg but not ffprobe — derive path
+    ffmpeg = get_ffmpeg_path()
+    ffprobe = ffmpeg.replace("ffmpeg", "ffprobe")
+    if os.path.isfile(ffprobe):
+        return ffprobe
+    return "ffprobe"
+
+
+FFMPEG = get_ffmpeg_path()
+FFPROBE = get_ffprobe_path()

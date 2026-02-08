@@ -1,3 +1,4 @@
+import subprocess
 import tempfile
 from pathlib import Path
 from typing import Callable
@@ -7,7 +8,7 @@ import noisereduce as nr
 import numpy as np
 import soundfile as sf
 
-from core.config import TEMP_DIR_PREFIX, AudioConfig
+from core.config import FFMPEG, TEMP_DIR_PREFIX, AudioConfig
 
 # Type alias for progress callback: (progress_fraction, status_message)
 ProgressCallback = Callable[[float, str], None]
@@ -29,7 +30,7 @@ def process_audio(
         progress_callback: Optional callback(progress, message) for updates.
 
     Returns:
-        Path to the processed audio file (WAV format).
+        Path to the processed audio file (MP3 format, WAV fallback).
     """
     if config is None:
         config = AudioConfig()
@@ -71,20 +72,44 @@ def process_audio(
             channels.append(ch)
         reduced = np.stack(channels)
 
-    # Save output as WAV (lossless)
+    # Save intermediate WAV, then convert to MP3
     report(0.85, "Сохранение результата...")
 
     stem = Path(input_path).stem
     if output_dir is None:
         output_dir = tempfile.mkdtemp(prefix=TEMP_DIR_PREFIX)
 
-    output_path = str(Path(output_dir) / f"{stem}_clean.wav")
+    wav_path = str(Path(output_dir) / f"{stem}_clean.wav")
+    mp3_path = str(Path(output_dir) / f"{stem}_clean.mp3")
 
     # soundfile expects (samples, channels) for multichannel
     if reduced.ndim == 2:
-        sf.write(output_path, reduced.T, sample_rate)
+        sf.write(wav_path, reduced.T, sample_rate)
     else:
-        sf.write(output_path, reduced, sample_rate)
+        sf.write(wav_path, reduced, sample_rate)
+
+    # Convert WAV → MP3 (192 kbps — good quality, small size)
+    report(0.92, "Конвертация в MP3...")
+    result = subprocess.run(
+        [
+            FFMPEG,
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-i",
+            wav_path,
+            "-b:a",
+            "192k",
+            mp3_path,
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        # Fallback to WAV if MP3 conversion fails
+        report(1.0, "Готово! (WAV — не удалось сконвертировать в MP3)")
+        return wav_path
 
     report(1.0, "Готово!")
-    return output_path
+    return mp3_path

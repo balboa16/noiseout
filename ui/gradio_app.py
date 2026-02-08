@@ -9,7 +9,7 @@ from core.video_processor import process_video
 def create_app() -> gr.Blocks:
     """Build and return the Gradio Blocks app with Russian UI."""
 
-    with gr.Blocks(title="NoiseOut — Удаление шума") as app:
+    with gr.Blocks(title="NoiseOut — Удаление шума", theme=gr.themes.Soft()) as app:
         gr.Markdown(
             "# NoiseOut — Удаление шума из аудио и видео\n"
             "Загрузите файл, настройте параметры и получите чистый звук."
@@ -64,7 +64,10 @@ def create_app() -> gr.Blocks:
                         video_btn = gr.Button("Обработать видео", variant="primary")
 
                     with gr.Column():
-                        video_output = gr.Video(label="Результат")
+                        video_output = gr.Video(label="Видео результат")
+                        video_audio_output = gr.Audio(
+                            label="Аудиодорожка (очищенная)", type="filepath"
+                        )
                         video_status = gr.Textbox(label="Статус", interactive=False)
 
         gr.Markdown(
@@ -115,13 +118,13 @@ def create_app() -> gr.Blocks:
             strength: float,
             denoise_vid: bool,
             progress: gr.Progress = gr.Progress(),  # noqa: B008
-        ) -> tuple[str | None, str]:
+        ) -> tuple[str | None, str | None, str]:
             if file_path is None:
-                return None, "Пожалуйста, загрузите файл"
+                return None, None, "Пожалуйста, загрузите файл"
 
             is_valid, error = validate_file(file_path)
             if not is_valid:
-                return None, f"Ошибка: {error}"
+                return None, None, f"Ошибка: {error}"
 
             config = VideoConfig(
                 denoise_audio=True,
@@ -130,14 +133,14 @@ def create_app() -> gr.Blocks:
             )
 
             try:
-                result = process_video(
+                video_result, audio_result = process_video(
                     file_path,
                     config=config,
                     progress_callback=lambda p, msg: progress(p, desc=msg),
                 )
-                return result, "Готово!"
+                return video_result, audio_result, "Готово!"
             except Exception as e:
-                return None, f"Ошибка обработки: {e}"
+                return None, None, f"Ошибка обработки: {e}"
 
         audio_btn.click(
             fn=handle_audio,
@@ -148,7 +151,7 @@ def create_app() -> gr.Blocks:
         video_btn.click(
             fn=handle_video,
             inputs=[video_input, video_audio_strength, video_denoise_video],
-            outputs=[video_output, video_status],
+            outputs=[video_output, video_audio_output, video_status],
         )
 
     return app

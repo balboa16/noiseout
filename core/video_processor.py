@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Callable
 
 from core.audio_processor import process_audio
-from core.config import TEMP_DIR_PREFIX, AudioConfig, VideoConfig
+from core.config import FFMPEG, TEMP_DIR_PREFIX, AudioConfig, VideoConfig
 
 ProgressCallback = Callable[[float, str], None]
 
@@ -12,7 +12,7 @@ ProgressCallback = Callable[[float, str], None]
 def _run_ffmpeg(args: list[str]) -> None:
     """Run ffmpeg command, raising on failure."""
     result = subprocess.run(
-        ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"] + args,
+        [FFMPEG, "-y", "-hide_banner", "-loglevel", "error"] + args,
         capture_output=True,
         text=True,
     )
@@ -21,24 +21,14 @@ def _run_ffmpeg(args: list[str]) -> None:
 
 
 def _has_audio_stream(video_path: str) -> bool:
-    """Check if video file contains an audio stream."""
+    """Check if video file contains an audio stream using ffmpeg."""
     result = subprocess.run(
-        [
-            "ffprobe",
-            "-v",
-            "error",
-            "-select_streams",
-            "a",
-            "-show_entries",
-            "stream=codec_type",
-            "-of",
-            "csv=p=0",
-            video_path,
-        ],
+        [FFMPEG, "-i", video_path, "-hide_banner"],
         capture_output=True,
         text=True,
     )
-    return "audio" in result.stdout
+    # ffmpeg prints stream info to stderr
+    return "Audio:" in result.stderr
 
 
 def _extract_audio(video_path: str, output_path: str) -> None:
@@ -80,7 +70,7 @@ def process_video(
         progress_callback: Optional callback(progress, message) for updates.
 
     Returns:
-        Path to processed video file.
+        Tuple of (video_path, audio_path). audio_path is None if no audio was processed.
     """
     if config is None:
         config = VideoConfig()
@@ -95,6 +85,7 @@ def process_video(
 
     temp_audio = str(Path(work_dir) / "extracted_audio.wav")
     output_path = str(Path(work_dir) / f"{stem}_clean{ext}")
+    processed_audio: str | None = None
 
     has_audio = _has_audio_stream(input_path)
 
@@ -134,4 +125,4 @@ def process_video(
         )
 
     report(1.0, "Готово!")
-    return output_path
+    return output_path, processed_audio

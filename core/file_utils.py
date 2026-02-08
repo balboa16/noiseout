@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Generator
 
-from core.config import (MAX_FILE_SIZE_MB, SUPPORTED_AUDIO_FORMATS,
+from core.config import (FFMPEG, MAX_FILE_SIZE_MB, SUPPORTED_AUDIO_FORMATS,
                          SUPPORTED_VIDEO_FORMATS, TEMP_DIR_PREFIX)
 
 
@@ -31,23 +31,21 @@ def get_file_type(file_path: str) -> str:
 
 
 def get_media_duration(file_path: str) -> float:
-    """Get duration of audio/video file in seconds using ffprobe."""
+    """Get duration of audio/video file in seconds using ffmpeg."""
+    import re
+
     try:
         result = subprocess.run(
-            [
-                "ffprobe",
-                "-v",
-                "error",
-                "-show_entries",
-                "format=duration",
-                "-of",
-                "default=noprint_wrappers=1:nokey=1",
-                file_path,
-            ],
+            [FFMPEG, "-i", file_path, "-hide_banner"],
             capture_output=True,
             text=True,
         )
-        return float(result.stdout.strip()) if result.stdout.strip() else 0.0
+        # Parse "Duration: HH:MM:SS.ms" from stderr
+        match = re.search(r"Duration:\s*(\d+):(\d+):(\d+)\.(\d+)", result.stderr)
+        if match:
+            h, m, s, ms = match.groups()
+            return int(h) * 3600 + int(m) * 60 + int(s) + int(ms) / 100
+        return 0.0
     except (subprocess.SubprocessError, ValueError):
         return 0.0
 
